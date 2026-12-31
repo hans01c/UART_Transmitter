@@ -15,11 +15,11 @@ flowchart LR
 
     top --> deb["debouncer_2"]
     top --> tfsm["fsm<br/>light states"]
-    top --> cnt["counter_4bit x2"]
+    top --> cnt["counter_4bit_en"]
     top --> tim["timer_o"]
     top --> cmp["fourBitComparator"]
     top --> m24["mux2to1_4"]
-    top --> div["clk_div<br/>(outputs unused)"]
+    top --> tick["tick_gen x2<br/>1 s and 10 ms"]
     cmp --> obc["oneBitComparator x4"]
 
     uart --> dec["mux4to1_8 + mux2to1_8<br/>address decoder"]
@@ -28,7 +28,8 @@ flowchart LR
     uart --> ctl["tsrControl"]
     uart --> brg["BaudRateGenerator"]
     tsr --> m41["fourtoonemux x9"]
-    ctl --> cnt2["counter_4bit"]
+    ctl --> cnt2["counter_4bit_en"]
+    brg --> pre["tick_gen"]
 ```
 
 The flip-flops `enARdFF_2` (resets to 0) and `enARdFF_2_rr` (resets to 1) are used by
@@ -40,7 +41,7 @@ almost every sequential block and are left out of the diagram.
 flowchart LR
     pins["clk, resetbar, pbs<br/>sw1, sw2"] --> top["top<br/>traffic light controller"]
     top --> lights["MSTL, SSTL<br/>light outputs"]
-    top -. "o_state (not driven, see section 5)" .-> ufsm["UART_FSM"]
+    top -- "o_state" --> ufsm["UART_FSM"]
     ufsm -- "o_A, o_R, o_TR" --> uart["UART"]
     ufsm -- "character, 8 bits" --> uart
     uart -- "SCSR, bit 7 = TDRE" --> ufsm
@@ -56,7 +57,7 @@ flowchart LR
     m2 --> bus(("data bus"))
     bus --> dout["o_databus"]
     bus --> TDR["TDR"]
-    bus --> SCSR["SCSR"]
+    bus -. "write to TDR clears TDRE" .-> SCSR["SCSR"]
     bus --> SCCR["SCCR"]
     SCSR --> m4
     SCCR --> m4
@@ -66,23 +67,24 @@ flowchart LR
     CTL -- "load / shift" --> TSR
     CTL -- "set TDRE" --> SCSR
     SCCR -- "SEL" --> BRG["BaudRateGenerator"]
-    BRG -- "baud clock" --> TDR
-    BRG -- "baud clock" --> TSR
-    BRG -- "baud clock" --> CTL
+    BRG -- "bit tick" --> TSR
+    BRG -- "bit tick" --> CTL
 ```
 
-`SCSR` and `SCCR` run on the system clock; `TDR`, `TSR` and `tsrControl` run on the baud clock.
+Every register runs on the system clock. The baud rate generator produces a one-clock-wide enable
+(the bit tick) that tells `TSR` and `tsrControl` when to advance.
 
 | `i_A` | `i_R` | Action |
 |---|---|---|
 | `00` | 0 | Load `TDR` from the bus |
 | `00` | 1 | Read zeros (there is no receiver) |
 | `01` | 1 | Read `SCSR` |
+| `1x` | 0 | Load `SCCR` from the bus |
 | `1x` | 1 | Read `SCCR` |
 
 ## 4. Program flow
 
-This is the intended sequence for one message.
+The message for the current light state is sent over and over.
 
 ```mermaid
 flowchart TD
@@ -93,25 +95,35 @@ flowchart TD
     ready -- "no" --> poll
     ready -- "yes" --> wr["Write next character to TDR<br/>TDRE is cleared"]
     wr --> tx["tsrControl loads TSR, sets TDRE,<br/>shifts out start, 8 data, stop"]
-    wr --> last{"6th character<br/>(line feed) written?"}
+    wr --> last{"6th character<br/>(carriage return) written?"}
     last -- "no" --> poll
     last -- "yes" --> pick
     tx -. "TDRE = 1" .-> ready
 ```
 
-## 5. Known issues in the current VHDL
+## 5. Timing
 
-These were present before the repository was reorganized. The logic has not been changed.
+| Item | Value | Set by |
+|---|---|---|
+| System clock | 50 MHz | `g_clockHz` in `UART` |
+| Default baud rate | 38400 (actual 38402) | `SCCR` bits 2 to 0 = `000` after reset |
+| Other baud rates | 38400 / 2^SEL, down to 300 | Write `SCCR` |
+| Frame | 8 data bits, no parity, 1 stop bit | `tsrControl` |
+| Counter step | 1 s | `g_secondDivisor` in `top` |
+| Car sensor sampling | 10 ms | `g_debounceDivisor` in `top` |
 
-1. **The message never follows the lights.** `top.vhd` does not connect `o_state` from `fsm`
-   (or `o_timer_out`), so `i_LS` has no source. In a Quartus 25.1 synthesis (Cyclone V) this
-   caused `UART_FSM`, `TDR` and `SCSR` to be optimized away entirely.
-2. **Characters are lost.** `tsrControl` holds "set TDRE" for a whole baud period, and
-   `UART_FSM` runs on the much faster system clock. It therefore passes through many characters
-   while `TDR`, on the baud clock, captures few of them. An RTL simulation with `i_LS = 00`
-   received a repeating `S`, `S`, line feed instead of `Mg_Sr`.
-3. **The baud rate is higher than documented.** The generator divides the clock by
-   164 x 2^SEL, and `SCCR` can never be loaded, so SEL stays `000`. That gives about 305 kbaud
-   from the 50 MHz board clock, or 153.5 kbaud from 25.175 MHz, rather than 38,400.
-4. **`TxD` has no pin assignment** in `lab3.qsf`.
-5. **`tsrControl` can lock up** if `TDRE` is 0 while it is in S3; see [fsm.md](fsm.md#3-tsrcontrol-shift-register-control).
+`UART_FSM` does not write `SCCR`, so the board always uses the default baud rate.
+
+`TxD` is assigned to `PIN_G9`, the DE2-115 RS-232 connector, which has its own level shifter.
+To use an external MAX232 on the expansion header instead, change that pin in `lab3.qsf`.
+
+## 6. Simulation
+
+[`sim/tb_uart_transmitter.vhd`](../sim/tb_uart_transmitter.vhd) checks itself and ends with
+`TEST PASSED` or `TEST FAILED`. Run it from `sim/` with Questa or ModelSim:
+
+```text
+vsim -c -do run.do
+```
+
+The `.vwf` files in `sim/waveforms/` are from the original 2023 design, which had different timing.

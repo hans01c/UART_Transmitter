@@ -6,8 +6,8 @@ how they fit together.
 | FSM | File | Clock | Job |
 |---|---|---|---|
 | `UART_FSM` | [UART_FSM.vhd](../src/uart/UART_FSM.vhd) | system | Sends the characters of the debug message |
-| `fsm` | [fsm.vhd](../src/traffic_light/fsm.vhd) | system | Sequences the traffic lights |
-| `tsrControl` | [tsrControl.vhd](../src/uart/tsrControl.vhd) | baud | Loads and shifts `TSR` |
+| `fsm` | [fsm.vhd](../src/traffic_light/fsm.vhd) | system, 1 s enable | Sequences the traffic lights |
+| `tsrControl` | [tsrControl.vhd](../src/uart/tsrControl.vhd) | system, bit tick enable | Loads and shifts `TSR` |
 
 ## 1. UART_FSM: message sequencer
 
@@ -20,10 +20,10 @@ stateDiagram-v2
     S0 --> G2: LS = 01
     S0 --> G3: LS = 10
     S0 --> G4: LS = 11
-    state "S1 to S12: Mg_Sr + LF" as G1
-    state "S13 to S24: My_Sr + LF" as G2
-    state "S25 to S36: Mr_Sg + LF" as G3
-    state "S37 to S48: Mr_Sy + LF" as G4
+    state "S1 to S12: Mg_Sr + CR" as G1
+    state "S13 to S24: My_Sr + CR" as G2
+    state "S25 to S36: Mr_Sg + CR" as G3
+    state "S37 to S48: Mr_Sy + CR" as G4
     G1 --> S0: S12 done
     G2 --> S0: S24 done
     G3 --> S0: S36 done
@@ -60,19 +60,16 @@ stateDiagram-v2
 |---|---|---|---|---|
 | Odd (wait) | `01` | 1 | 1 | Read `SCSR` and wait for `TDRE = 1` |
 | Even (write) | `00` | 0 | 0 | Put the character on the bus, load `TDR`, clear `TDRE` |
-| S0 | `00` | 0 | 0 | Branch on `i_LS`; the bus is `0x00` |
+| S0 | `00` | 1 | 1 | Branch on `i_LS`; nothing is written |
 
 Characters written, decoded from the `o_databus` equations:
 
 | `i_LS` | 1st | 2nd | 3rd | 4th | 5th | 6th |
 |---|---|---|---|---|---|---|
-| `00` | S2 `M` 4D | S4 `g` E7 | S6 `_` 5F | S8 `S` 53 | S10 `r` 72 | S12 LF 0A |
-| `01` | S14 `M` 4D | S16 `y` F9 | S18 `_` 5F | S20 `S` 53 | S22 `r` 72 | S24 LF 0A |
-| `10` | S26 `M` 4D | S28 `r` 72 | S30 `_` 5F | S32 `S` 53 | S34 `g` E7 | S36 LF 0A |
-| `11` | S38 `M` 4D | S40 `r` 72 | S42 `_` 5F | S44 `S` 53 | S46 `y` F9 | S48 LF 0A |
-
-`g` and `y` are sent with bit 7 set (plain ASCII is 67 and 79). The last character is a line
-feed (0A), while the project specification asks for a carriage return (0D).
+| `00` | S2 `M` 4D | S4 `g` 67 | S6 `_` 5F | S8 `S` 53 | S10 `r` 72 | S12 CR 0D |
+| `01` | S14 `M` 4D | S16 `y` 79 | S18 `_` 5F | S20 `S` 53 | S22 `r` 72 | S24 CR 0D |
+| `10` | S26 `M` 4D | S28 `r` 72 | S30 `_` 5F | S32 `S` 53 | S34 `g` 67 | S36 CR 0D |
+| `11` | S38 `M` 4D | S40 `r` 72 | S42 `_` 5F | S44 `S` 53 | S46 `y` 79 | S48 CR 0D |
 
 ## 2. fsm: traffic light controller
 
@@ -93,39 +90,38 @@ A state holds until its exit condition is true. Light vectors are red, yellow, g
 
 | State | `o_state` | `o_MSTL` | `o_SSTL` | Exit condition |
 |---|---|---|---|---|
-| A | `00` | `001` | `100` | Side-street button pressed and counter equals `sw1` |
-| B | `01` | `010` | `100` | Yellow timer bits 1 and 0 both set |
-| C | `10` | `100` | `001` | Counter equals `sw2` |
-| D | `11` | `100` | `010` | Yellow timer bits 1 and 0 both set |
+| A | `00` | `001` | `100` | Car sensor on and counter at least `sw1` |
+| B | `01` | `010` | `100` | Counter bits 1 and 0 both set (3) |
+| C | `10` | `100` | `001` | Counter at least `sw2` |
+| D | `11` | `100` | `010` | Counter bits 1 and 0 both set (3) |
 
-Both counters run freely: the `o_reset` output of `fsm` is not connected to them.
+The counter restarts at 0 whenever the lights change (`o_reset`) and stops at 15. Each state
+therefore lasts one step longer than its limit: B and D take 4 s, C takes `sw2` + 1 s, and A takes
+at least `sw1` + 1 s.
 
 ## 3. tsrControl: shift register control
+
+The state changes only on a bit tick.
 
 ```mermaid
 stateDiagram-v2
     [*] --> S0: reset
-    state "S0: idle" as S0
+    state "S0: idle, TxD high" as S0
     state "S1: load TSR, set TDRE" as S1
     state "S2: shift" as S2
-    state "S3: frame sent, nothing new" as S3
     S0 --> S0: TDRE = 1
     S0 --> S1: TDRE = 0
     S1 --> S2
-    S2 --> S2: count is not 10
-    S2 --> S1: count = 10, TDRE = 0
-    S2 --> S3: count = 10, TDRE = 1
-    S3 --> S1: TDRE = 1
+    S2 --> S2: count is not 8
+    S2 --> S1: count = 8, TDRE = 0
+    S2 --> S0: count = 8, TDRE = 1
 ```
 
-| State | `i_s1 i_s0` | `TSR` | Sets `TDRE` |
+| State | `i_s1 i_s0` | `TSR` at the bit tick | Sets `TDRE` |
 |---|---|---|---|
-| S0, S3 | `00` | Hold | No |
-| S1 | `11` | Load `TDR` and start bit | Yes |
+| S0 | `00` | Hold | No |
+| S1 | `11` | Load `TDR` and start bit | Yes, for one clock at the tick |
 | S2 | `10` | Shift right, filling with 1 | No |
 
-One frame takes 12 baud periods: 1 in S1 and 11 in S2.
-
-Two properties of S3 to be aware of: with `TDRE = 1` it goes back to S1 and sends the old
-character again, and with `TDRE = 0` no next state is defined, so every state bit becomes 0
-and the machine stops until reset.
+S2 makes nine shifts: eight data bits, then the stop bit. S1 for the next byte overlaps that stop
+bit, so back-to-back frames are exactly 10 bits long.

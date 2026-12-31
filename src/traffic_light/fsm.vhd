@@ -5,6 +5,7 @@ ENTITY fsm IS
 	PORT(
 		i_resetBar  	: IN	STD_LOGIC;
 		i_clock			: IN	STD_LOGIC;
+		i_enable		: IN	STD_LOGIC;
         i_SSCS,i_MSC,i_MST,i_SSC,i_SST: IN STD_LOGIC;
 		o_MSTL,o_SSTL			: OUT	STD_LOGIC_VECTOR(2 downto 0);
 		o_set			: OUT	STD_LOGIC_VECTOR(3 downto 0);
@@ -44,28 +45,28 @@ BEGIN
 reg_A: enARdFF_2_rr
 	PORT MAP (i_resetBar => i_resetBar,
 			  i_d => int_An, 
-			  i_enable => '1',
+			  i_enable => i_enable,
 			  i_clock => i_clock,
 			  o_q => int_A);
 
 reg_B: enARdFF_2
 	PORT MAP (i_resetBar => i_resetBar,
 			  i_d => int_Bn, 
-			  i_enable => '1',
+			  i_enable => i_enable,
 			  i_clock => i_clock,
 			  o_q => int_B);
 
 reg_C: enARdFF_2
 	PORT MAP (i_resetBar => i_resetBar,
 			  i_d => int_Cn, 
-			  i_enable => '1',
+			  i_enable => i_enable,
 			  i_clock => i_clock,
 			  o_q => int_C);
 
 reg_D: enARdFF_2
 	PORT MAP (i_resetBar => i_resetBar,
 			  i_d => int_Dn, 
-			  i_enable => '1',
+			  i_enable => i_enable,
 			  i_clock => i_clock,
 			  o_q => int_D);
 

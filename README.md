@@ -41,6 +41,7 @@ The UART transmitter consists of the following main components:
 - **TDR (Transmit Data Register):** Stores 8-bit parallel data  
 - **TSR (Transmit Shift Register):** 9-bit shift register for serial output  
 - **TSR Control FSM:** Controls loading, shifting, and transmission timing using the `TDRE` flag
+- All registers run on the 50 MHz system clock; the baud rate is applied as a clock enable
 
 ### 4. Baud Rate Generator
 - Converts system clock into UART-compatible baud rates
@@ -70,6 +71,7 @@ The UART transmitter consists of the following main components:
 ---
 
 ## Verification
+- Self-checking VHDL testbench: run `vsim -c -do run.do` in `sim/`
 - Functional simulation performed in Quartus
 - Verified:
   - Correct baud rate timing
@@ -88,7 +90,7 @@ The UART transmitter consists of the following main components:
 ---
 
 ## Diagrams
-- [Program structure and flow](docs/architecture.md): module hierarchy, data path, program flow and known issues
+- [Program structure and flow](docs/architecture.md): module hierarchy, data path, program flow and timing
 - [Finite state machines](docs/fsm.md): `UART_FSM`, traffic light `fsm` and `tsrControl`
 
 ---
@@ -97,14 +99,17 @@ The UART transmitter consists of the following main components:
 ```text
 ├── src/
 │   ├── uart/            UART, UART_FSM, tsrControl, TSR, TDR, SCSR, SCCR, BaudRateGenerator
-│   ├── traffic_light/   top, fsm, timer_o, debouncer_2, clk_div
-│   └── common/          flip-flops, counter, comparators, multiplexers
+│   ├── traffic_light/   top, fsm, timer_o, debouncer_2
+│   └── common/          flip-flops, counters, tick generator, comparators, multiplexers
 ├── quartus/
 │   ├── lab3.qpf         open this file in Quartus
 │   ├── lab3.qsf         device, pins and source file list
 │   ├── schematics/      lab3.bdf (top level) and single-block test schematics
 │   └── symbols/         .bsf block symbols
-├── sim/waveforms/       .vwf stimulus files
+├── sim/
+│   ├── tb_uart_transmitter.vhd   self-checking testbench
+│   ├── run.do           compiles and runs the testbench
+│   └── waveforms/       original .vwf stimulus files
 ├── docs/                diagrams, assignment, project report
 │   └── reference/       PC16550D and MAX232 datasheets
 ├── archive/

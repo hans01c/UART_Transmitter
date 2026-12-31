@@ -14,7 +14,7 @@ END ENTITY;
 
 ARCHITECTURE rtl of UART_FSM IS
     SIGNAL int_S,int_A,int_B: STD_LOGIC_VECTOR(48 downto 0);
-    SIGNAL int_bk:STD_LOGIC;
+    SIGNAL int_bk,int_read,int_write:STD_LOGIC;
 
     COMPONENT enARdFF_2
 		PORT(
@@ -173,24 +173,23 @@ loop4: FOR i IN 48 downto 38 GENERATE
 END GENERATE;
 
     --common state control
-    o_A(0) <= int_S(1) or int_S(3) or int_S(5) or int_S(7) or int_S(9) or
-          int_S(11) or int_S(13) or int_S(15) or int_S(17) or int_S(19) or
-          int_S(21) or int_S(23) or int_S(25) or int_S(27) or int_S(29) or
-          int_S(31) or int_S(33) or int_S(35) or int_S(37) or int_S(39) or
-          int_S(41) or int_S(43) or int_S(45) or int_S(47);
-    o_A(1) <= '0';
-    o_R <= int_S(1) or int_S(3) or int_S(5) or int_S(7) or int_S(9) or
-          int_S(11) or int_S(13) or int_S(15) or int_S(17) or int_S(19) or
-          int_S(21) or int_S(23) or int_S(25) or int_S(27) or int_S(29) or
-          int_S(31) or int_S(33) or int_S(35) or int_S(37) or int_S(39) or
-          int_S(41) or int_S(43) or int_S(45) or int_S(47);
-    o_TR <= int_S(1) or int_S(3) or int_S(5) or int_S(7) or int_S(9) or
-          int_S(11) or int_S(13) or int_S(15) or int_S(17) or int_S(19) or
-          int_S(21) or int_S(23) or int_S(25) or int_S(27) or int_S(29) or
-          int_S(31) or int_S(33) or int_S(35) or int_S(37) or int_S(39) or
-          int_S(41) or int_S(43) or int_S(45) or int_S(47);
+    --odd states poll SCSR, even states write TDR, S0 leaves the bus alone
+    int_read <= int_S(1) or int_S(3) or int_S(5) or int_S(7) or int_S(9) or int_S(11) or
+              int_S(13) or int_S(15) or int_S(17) or int_S(19) or int_S(21) or int_S(23) or
+              int_S(25) or int_S(27) or int_S(29) or int_S(31) or int_S(33) or int_S(35) or
+              int_S(37) or int_S(39) or int_S(41) or int_S(43) or int_S(45) or int_S(47);
+    int_write <= int_S(2) or int_S(4) or int_S(6) or int_S(8) or int_S(10) or int_S(12) or
+              int_S(14) or int_S(16) or int_S(18) or int_S(20) or int_S(22) or int_S(24) or
+              int_S(26) or int_S(28) or int_S(30) or int_S(32) or int_S(34) or int_S(36) or
+              int_S(38) or int_S(40) or int_S(42) or int_S(44) or int_S(46) or int_S(48);
 
-    o_databus(7) <= int_S(4) or int_S(16) or int_S(34) or int_S(46);
+    o_A(0) <= int_read;
+    o_A(1) <= '0';
+    o_R <= not int_write;
+    o_TR <= not int_write;
+
+    --7-bit ASCII; every message ends with a carriage return (0x0D)
+    o_databus(7) <= '0';
     o_databus(6) <= int_S(2) or int_S(4) or int_S(6) or int_S(8) or int_S(10) or
                     int_S(14) or int_S(16) or int_S(18) or int_S(20) or int_S(22) or 
                     int_S(26) or int_S(28) or int_S(30) or int_S(32) or int_S(34) or 
@@ -204,16 +203,18 @@ END GENERATE;
                     int_S(18) or int_S(24) or int_S(26) or int_S(30) or int_S(36) or 
                     int_S(38) or int_S(42) or int_S(46) or int_S(48);
     o_databus(2) <= int_S(2) or int_S(4) or int_S(6) or int_S(14) or int_S(18) or 
-                    int_S(26) or int_S(30) or int_S(34) or int_S(38) or int_S(42);
-    o_databus(1) <= int_S(4) or int_S(6) or int_S(8) or int_S(10) or int_S(12) or 
-                    int_S(18) or int_S(20) or int_S(22) or int_S(24) or int_S(28) or 
-                    int_S(30) or int_S(32) or int_S(34) or int_S(36) or int_S(40) or 
-                    int_S(42) or int_S(44) or int_S(48);
+                    int_S(26) or int_S(30) or int_S(34) or int_S(38) or int_S(42) or 
+                    int_S(12) or int_S(24) or int_S(36) or int_S(48);
+    o_databus(1) <= int_S(4) or int_S(6) or int_S(8) or int_S(10) or 
+                    int_S(18) or int_S(20) or int_S(22) or int_S(28) or 
+                    int_S(30) or int_S(32) or int_S(34) or int_S(40) or 
+                    int_S(42) or int_S(44);
     o_databus(0) <= int_S(2) or int_S(4) or int_S(6) or int_S(8) or
           int_S(14) or int_S(16) or int_S(18) or
           int_S(20) or int_S(26)or
           int_S(30) or int_S(32) or int_S(34) or int_S(38) or
-          int_S(42) or int_S(44) or int_S(46);
+          int_S(42) or int_S(44) or int_S(46) or
+          int_S(12) or int_S(24) or int_S(36) or int_S(48);
 
 
 END ARCHITECTURE;

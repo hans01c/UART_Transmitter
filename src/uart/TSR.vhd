@@ -5,6 +5,7 @@ ENTITY TSR IS
     PORT(
         i_S0, i_S1 : IN STD_LOGIC;
         CLK : IN STD_LOGIC;
+        i_enable : IN STD_LOGIC;
         RST : IN STD_LOGIC;
         i_I : IN STD_LOGIC_VECTOR(8 DOWNTO 0);
         o_O : OUT STD_LOGIC;
@@ -23,7 +24,7 @@ ARCHITECTURE rtl OF TSR IS
         );
     END COMPONENT;
 
-    COMPONENT enARdFF_2
+    COMPONENT enARdFF_2_rr
         PORT(
             i_D : IN STD_LOGIC;
             i_clock : IN STD_LOGIC;
@@ -47,16 +48,18 @@ loop1:FOR i IN 8 downto 0 GENERATE
               o_O=> int_A(i));
 END GENERATE;
 
+-- Reset to '1' so that TxD idles high
 loop2:FOR i IN 8 downto 0 GENERATE
-    reg: enARdFF_2
+    reg: enARdFF_2_rr
     PORT MAP(i_resetBar => RST,
              i_d => int_A(i),
-             i_enable => '1', 
+             i_enable => i_enable, 
 			 i_clock => CLK,
 			 o_q => int_B(i));
 END GENERATE;
 
     o_O<= int_B(0);
+    o_PO<= int_B;
 
 
 END ARCHITECTURE;
