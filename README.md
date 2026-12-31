@@ -87,16 +87,30 @@ The UART transmitter consists of the following main components:
 
 ---
 
+## Diagrams
+- [Program structure and flow](docs/architecture.md): module hierarchy, data path, program flow and known issues
+- [Finite state machines](docs/fsm.md): `UART_FSM`, traffic light `fsm` and `tsrControl`
+
+---
+
 ## Repository Structure
 ```text
 ├── src/
-│   ├── UART.vhd
-│   ├── UART_FSM.vhd
-│   ├── BaudRateGenerator.vhd
-│   ├── TDR.vhd
-│   ├── TSR.vhd
-│   └── AddressDecoder.vhd
-├── sim/
-│   └── waveforms/
-├── top.vhd
+│   ├── uart/            UART, UART_FSM, tsrControl, TSR, TDR, SCSR, SCCR, BaudRateGenerator
+│   ├── traffic_light/   top, fsm, timer_o, debouncer_2, clk_div
+│   └── common/          flip-flops, counter, comparators, multiplexers
+├── quartus/
+│   ├── lab3.qpf         open this file in Quartus
+│   ├── lab3.qsf         device, pins and source file list
+│   ├── schematics/      lab3.bdf (top level) and single-block test schematics
+│   └── symbols/         .bsf block symbols
+├── sim/waveforms/       .vwf stimulus files
+├── docs/                diagrams, assignment, project report
+│   └── reference/       PC16550D and MAX232 datasheets
+├── archive/
+│   ├── backup/          old .bak and .temp files
+│   └── unused/          VHDL not used by the design
 └── README.md
+```
+
+New VHDL files must be added to `quartus/lab3.qsf` (Project > Add/Remove Files in Project).

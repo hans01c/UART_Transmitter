@@ -1,0 +1,23 @@
+# Quartus generated files
+db/
+incremental_db/
+output_files/
+simulation/
+greybox_tmp/
+*.qws
+*.bak
+*.rpt
+*.summary
+*.sof
+*.pof
+*.jdi
+*.done
+
+# Questa / ModelSim
+work/
+transcript
+*.wlf
+modelsim.ini
+
+# Keep the historical files in archive/ under version control
+!archive/**
